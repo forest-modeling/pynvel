@@ -29,6 +29,7 @@ dependencies = [
   "numpy",
   "cython",
   "click",
+  "toml",
   ]
 
 [project.urls]
