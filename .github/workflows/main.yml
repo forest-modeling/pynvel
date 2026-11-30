@@ -1,5 +1,5 @@
 # This workflow builds binary wheels using cibuildwheel and a source distribution.
-# cibuildwheel handles manylinux and Windows wheel building across Python versions.
+# cibuildwheel handles manylinux, Windows and macOS wheel building across Python versions.
 # Publishes to TestPyPI on pushes to dev, and PyPI on pushes to main.
 
 name: Build Packages
@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-15, macos-15-intel]
         python: ['cp310', 'cp311', 'cp312', 'cp313', 'cp314']
         include:
           - os: ubuntu-latest
@@ -28,6 +28,17 @@ jobs:
           - os: windows-latest
             compiler: gcc
             compiler-version: 15
+          # macOS: Apple Silicon (macos-15) and Intel (macos-15-intel). The deployment
+          # target matches the macOS the runner's gfortran runtime was built for, so
+          # delocate can bundle libgfortran into the wheel.
+          - os: macos-15
+            compiler: gcc
+            compiler-version: 15
+            macos-target: '15.0'
+          - os: macos-15-intel
+            compiler: gcc
+            compiler-version: 15
+            macos-target: '15.0'
 
     steps:
     - name: Fortran Setup
@@ -55,6 +66,8 @@ jobs:
         CIBW_SKIP: "*-win32 *-manylinux_i686 *-musllinux*"
         CIBW_ARCHS_LINUX: x86_64
         CIBW_ARCHS_WINDOWS: AMD64
+        CIBW_ARCHS_MACOS: native
+        CIBW_ENVIRONMENT_MACOS: MACOSX_DEPLOYMENT_TARGET=${{ matrix.macos-target }}
 
         # Use manylinux_2_28 to get a gfortran-15-capable image
         CIBW_MANYLINUX_X86_64_IMAGE: quay.io/pypa/manylinux_2_28_x86_64
@@ -66,6 +79,12 @@ jobs:
 
         CIBW_BEFORE_BUILD_WINDOWS: |
           pip install click numpy cython build wheel setuptools setuptools_scm meson-python pytest ninja
+
+        CIBW_BEFORE_BUILD_MACOS: |
+          pip install click numpy cython build wheel setuptools setuptools_scm meson-python pytest ninja
+
+        # Check that the repaired macOS wheel loads its bundled Fortran runtime.
+        CIBW_TEST_COMMAND_MACOS: python -c "import pynvel"
 
         CIBW_BUILD_FRONTEND: "build"
         CIBW_BUILD_VERBOSITY: 1
